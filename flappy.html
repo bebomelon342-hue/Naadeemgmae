@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width,
+height=device-height,
+initial-scale=1,
+maximum-scale=1,
+user-scalable=no">
+
+<title>Flappy Game</title>
+
+<style>
+/* ===== RESET ===== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ===== BODY FULL SCREEN ===== */
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+
+/* ===== CENTER & SCALE GAME ===== */
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* ===== GAME WRAPPER ===== */
+#game-wrapper {
+  position: relative;
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
+  aspect-ratio: 9 / 16;
+}
+
+/* ===== CANVAS ===== */
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: url("background.png") no-repeat center center;
+  background-size: cover;
+}
+</style>
+</head>
+
+<body>
+
+<div id="game-wrapper">
+  <canvas id="game" width="360" height="640"></canvas>
+</div>
+
+<audio id="bgMusic" src="game_music.mp3" loop></audio>
+<audio id="gameOverMusic" src="gameover_music.mp3"></audio>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const bgMusic = document.getElementById("bgMusic");
+const gameOverMusic = document.getElementById("gameOverMusic");
+
+bgMusic.volume = 0.5;
+gameOverMusic.volume = 0.9;
+
+// Player
+const playerImg = new Image();
+playerImg.src = "player.png";
+
+let player = {
+  x: 100,
+  y: 300,
+  width: 50,
+  height: 60,
+  gravity: 0.5,
+  lift: -7,
+  velocity: 0
+};
+
+// Pipes
+let pipes = [];
+let frame = 0;
+let score = 0;
+let bestScore = localStorage.getItem("bestScore") || 0;
+let gameOver = false;
+let started = false;
+
+function resetGame() {
+  pipes = [];
+  frame = 0;
+  score = 0;
+  player.y = 350;
+  player.velocity = 0;
+  gameOver = false;
+  started = true;
+  bgMusic.currentTime = 0;
+  bgMusic.play();
+}
+
+document.addEventListener("click", () => {
+  if (!started) {
+    resetGame();
+    return;
+  }
+  if (gameOver) {
+    started = false;
+    return;
+  }
+  player.velocity = player.lift;
+});
+
+function drawPlayer() {
+  ctx.drawImage(playerImg, player.x, player.y, player.width, player.height);
+}
+
+function updatePlayer() {
+  player.velocity += player.gravity;
+  player.y += player.velocity;
+
+  if (player.y + player.height > canvas.height || player.y < 0) {
+    endGame();
+  }
+}
+
+function drawPipes() {
+  pipes.forEach(pipe => {
+    const grad = ctx.createLinearGradient(pipe.x,0,pipe.x+pipe.width,0);
+    grad.addColorStop(0,"#00ff88");
+    grad.addColorStop(1,"#009944");
+    ctx.fillStyle = grad;
+
+    ctx.fillRect(pipe.x, 0, pipe.width, pipe.top);
+    ctx.fillRect(pipe.x, pipe.bottomY, pipe.width, canvas.height);
+  });
+}
+
+function updatePipes() {
+  if (frame % 90 === 0) {
+    let top = Math.random() * 200 + 50;
+    let gap = 250;
+    pipes.push({
+      x: canvas.width,
+      width: 45,
+      top,
+      bottomY: top + gap
+    });
+  }
+
+  pipes.forEach(pipe => {
+    pipe.x -= 2;
+
+    if (
+      player.x < pipe.x + pipe.width &&
+      player.x + player.width > pipe.x &&
+      (player.y < pipe.top || player.y + player.height > pipe.bottomY)
+    ) {
+      endGame();
+    }
+
+    if (!pipe.passed && pipe.x + pipe.width < player.x) {
+      pipe.passed = true;
+      score++;
+    }
+  });
+
+  pipes = pipes.filter(pipe => pipe.x + pipe.width > 0);
+}
+
+function drawScore() {
+  ctx.fillStyle = "white";
+  ctx.font = "24px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(score, canvas.width / 2, 40);
+}
+
+function endGame() {
+  if (!gameOver) {
+    gameOver = true;
+    bgMusic.pause();
+    gameOverMusic.play();
+    bestScore = Math.max(score, bestScore);
+    localStorage.setItem("bestScore", bestScore);
+  }
+}
+
+function drawStartScreen() {
+  ctx.fillStyle = "rgba(0,0,0,0.4)";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "22px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("BEST SCORE", canvas.width/2, 90);
+  ctx.font = "32px Arial";
+  ctx.fillText(bestScore, canvas.width/2, 130);
+
+  ctx.beginPath();
+  ctx.arc(canvas.width/2, 320, 55, 0, Math.PI * 2);
+  ctx.fillStyle = "#00c853";
+  ctx.fill();
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "38px Arial";
+  ctx.fillText("▶", canvas.width/2, 333);
+
+  ctx.font = "18px Arial";
+  ctx.fillText("PLAY", canvas.width/2, 395);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = "rgba(120,0,0,0.85)";
+  ctx.fillRect(0,260,canvas.width,140);
+  ctx.fillStyle = "#fff";
+  ctx.font = "32px Arial";
+  ctx.fillText("GAME OVER",canvas.width/2,320);
+  ctx.font = "16px Arial";
+  ctx.fillText("Tap to Restart",canvas.width/2,350);
+}
+
+function gameLoop() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if (!started) {
+    drawStartScreen();
+  } else {
+    drawPlayer();
+    updatePlayer();
+    updatePipes();
+    drawPipes();
+    drawScore();
+    frame++;
+    if (gameOver) drawGameOver();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+</script>
+
+</body>
+</html>
